@@ -1,0 +1,19 @@
+# Pipeline settings, kept out of the container image.
+# Change these, re-run `make reingest`, and the Job picks them up.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ingest-config
+  labels:
+    app.kubernetes.io/part-of: geo-k8s
+data:
+  # WorldClim v2.1 bioclimatic variables, 10 arc-minute resolution.
+  WORLDCLIM_ZIP_URL: "https://geodata.ucdavis.edu/climate/worldclim/2_1/base/wc2.1_10m_bio.zip"
+  WORLDCLIM_PREFIX: "wc2.1_10m_bio"
+  # BIO1 = annual mean temperature, BIO12 = annual precipitation.
+  BIO_VARIABLES: "1 12"
+  OUTPUT_DIR: "/data/worldclim"
+  # GDAL network tuning for /vsicurl/
+  GDAL_HTTP_MAX_RETRY: "5"
+  GDAL_HTTP_RETRY_DELAY: "3"
+  GDAL_DISABLE_READDIR_ON_OPEN: "EMPTY_DIR"

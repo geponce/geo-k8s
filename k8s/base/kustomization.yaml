@@ -1,0 +1,30 @@
+# `kubectl apply -k k8s/base` renders and applies everything below.
+# Phase 4 replaces this with a Helm chart.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geo-k8s
+
+labels:
+  - pairs:
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
+
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - ingest-config.yaml
+  - ingest-job.yaml
+  - titiler.yaml
+
+# Turn a plain shell script into a ConfigMap the Job mounts as a file.
+configMapGenerator:
+  - name: ingest-script
+    files:
+      - ingest.sh=ingest-script.sh
+
+generatorOptions:
+  # Job pod templates are immutable. A hash suffix would change the Job spec
+  # on every script edit and make `kubectl apply` fail. `make reingest`
+  # deletes and recreates the Job instead.
+  disableNameSuffixHash: true

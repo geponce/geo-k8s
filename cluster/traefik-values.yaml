@@ -1,0 +1,27 @@
+# Helm values for the Traefik ingress controller on kind.
+# ingress-nginx was retired in March 2026, see docs/adr/0001-ingress-controller.md
+deployment:
+  replicas: 1
+
+# Run Traefik on the node that has the host port mapping.
+nodeSelector:
+  ingress-ready: "true"
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+
+service:
+  type: NodePort
+
+ports:
+  web:
+    nodePort: 30080
+
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+
+providers:
+  kubernetesIngress:
+    enabled: true

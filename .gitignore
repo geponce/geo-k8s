@@ -1,0 +1,7 @@
+.DS_Store
+*.tif
+*.tif.tmp
+rendered.yaml
+.venv/
+__pycache__/
+kubeconfig*

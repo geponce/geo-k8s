@@ -14,6 +14,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# rasterio's bundled GDAL links against libexpat, which python:*-slim doesn't ship.
+# hadolint ignore=DL3008
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libexpat1 \
+ && rm -rf /var/lib/apt/lists/*
+
 # rasterio wheels bundle GDAL, so no system GDAL packages are needed.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

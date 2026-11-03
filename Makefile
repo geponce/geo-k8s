@@ -9,10 +9,10 @@ KIND_CONFIG  ?= cluster/kind.yaml
 # (find versions with: helm search repo traefik/traefik --versions | head)
 TRAEFIK_CHART_VERSION ?= 42.3.0
 BASE_URL     ?= http://titiler.localtest.me:8080
-COG          ?= /data/worldclim/bio1.tif
+COG          ?= s3://rasters/worldclim/bio1.tif
 
 .DEFAULT_GOAL := help
-.PHONY: help prereqs up cluster ingress image load deploy wait status demo test \
+.PHONY: help prereqs up cluster ingress image load secrets deploy wait status demo test \
         lint logs reingest freeze down
 
 help: ## Show this help
@@ -44,34 +44,38 @@ image: ## Build the TiTiler image for your machine's architecture
 load: ## Copy the local image into the kind nodes (no registry needed)
 	kind load docker-image $(IMG) --name $(CLUSTER)
 
-deploy: ## Apply the manifests
+secrets: ## Generate local S3 credentials (git-ignored; skipped if they exist)
+	./scripts/gen-secrets.sh k8s/base/secrets
+
+deploy: secrets ## Apply the manifests
 	kubectl apply -k k8s/base
 
-wait: ## Block until ingest finishes and TiTiler is rolled out
+wait: ## Block until storage is up, ingest finishes and TiTiler is rolled out
+	kubectl -n $(NAMESPACE) rollout status statefulset/seaweedfs --timeout=5m
 	kubectl -n $(NAMESPACE) wait --for=condition=complete job/ingest-worldclim --timeout=15m
 	kubectl -n $(NAMESPACE) rollout status deploy/titiler --timeout=5m
 
 status: ## What's running?
-	kubectl -n $(NAMESPACE) get all,pvc,ingress,configmap -o wide
+	kubectl -n $(NAMESPACE) get all,pvc,ingress,configmap,secret -o wide
 
 demo: ## Print URLs to try
 	@echo ""
 	@echo "  Health   $(BASE_URL)/healthz"
 	@echo "  Info     $(BASE_URL)/cog/info?url=$(COG)"
 	@echo "  Map      $(BASE_URL)/cog/WebMercatorQuad/map.html?url=$(COG)&rescale=-30,30&colormap_name=rdylbu_r"
-	@echo "  Precip   $(BASE_URL)/cog/WebMercatorQuad/map.html?url=/data/worldclim/bio12.tif&rescale=0,3000&colormap_name=ylgnbu"
+	@echo "  Precip   $(BASE_URL)/cog/WebMercatorQuad/map.html?url=s3://rasters/worldclim/bio12.tif&rescale=0,3000&colormap_name=ylgnbu"
 	@echo "  API docs $(BASE_URL)/api.html"
 	@echo ""
 
 test: ## Smoke-test the running stack through the ingress
 	BASE_URL=$(BASE_URL) ./scripts/smoke-test.sh
 
-lint: ## Validate manifests against the Kubernetes schemas
+lint: secrets ## Validate manifests against the Kubernetes schemas
 	kubectl kustomize k8s/base | docker run --rm -i ghcr.io/yannh/kubeconform:latest-alpine \
 	  -strict -summary -kubernetes-version 1.34.0 -
 
-logs: ## Tail logs of the ingest Job and TiTiler
-	-kubectl -n $(NAMESPACE) logs job/ingest-worldclim --tail=50
+logs: ## Tail logs of the ingest Job (all stages) and TiTiler
+	-kubectl -n $(NAMESPACE) logs job/ingest-worldclim --all-containers --prefix --tail=50
 	kubectl -n $(NAMESPACE) logs deploy/titiler --all-containers --tail=50 -f
 
 reingest: ## Re-run the ingest Job (Jobs are immutable, so delete + recreate)

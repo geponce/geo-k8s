@@ -21,6 +21,7 @@ jobs:
 
       - name: kubeconform (schema validation)
         run: |
+          ./scripts/gen-secrets.sh k8s/base/secrets   # throwaway creds, only for rendering
           kubectl kustomize k8s/base > rendered.yaml
           docker run --rm -v "$PWD:/w" -w /w ghcr.io/yannh/kubeconform:latest-alpine \
             -strict -summary -kubernetes-version 1.34.0 rendered.yaml
@@ -83,6 +84,7 @@ jobs:
         run: |
           kubectl get all -A
           kubectl -n geo-k8s describe pods
-          kubectl -n geo-k8s logs job/ingest-worldclim --tail=100 || true
+          kubectl -n geo-k8s logs job/ingest-worldclim --all-containers --prefix --tail=100 || true
+          kubectl -n geo-k8s logs statefulset/seaweedfs --tail=100 || true
           kubectl -n geo-k8s logs deploy/titiler --all-containers --tail=100 || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -50

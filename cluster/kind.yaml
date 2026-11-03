@@ -1,6 +1,7 @@
-# Local cluster: 1 control-plane node + 1 worker.
-# Two nodes make scheduling, node selection, and "what happens when a node
-# goes away" observable, while staying light enough for a laptop.
+# Local cluster: 1 control-plane node + 2 workers.
+# Two workers let stateless services spread across nodes, and make
+# scheduling and "what happens when a node goes away" observable.
+# Changing this file requires recreating the cluster: make down && make up
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: geo-k8s
@@ -15,6 +16,9 @@ nodes:
         hostPort: 8080
         listenAddress: "127.0.0.1"
         protocol: TCP
+  - role: worker
+    labels:
+      workload: geo
   - role: worker
     labels:
       workload: geo

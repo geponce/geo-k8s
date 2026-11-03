@@ -1,4 +1,4 @@
-# Pipeline settings, kept out of the container image.
+# Pipeline settings, kept out of the container images.
 # Change these, re-run `make reingest`, and the Job picks them up.
 apiVersion: v1
 kind: ConfigMap
@@ -12,7 +12,8 @@ data:
   WORLDCLIM_PREFIX: "wc2.1_10m_bio"
   # BIO1 = annual mean temperature, BIO12 = annual precipitation.
   BIO_VARIABLES: "1 12"
-  OUTPUT_DIR: "/data/worldclim"
+  WORK_DIR: "/work"          # scratch volume shared by the GDAL and upload stages
+  S3_PREFIX: "worldclim"     # objects land at s3://rasters/worldclim/bioN.tif
   # GDAL network tuning for /vsicurl/
   GDAL_HTTP_MAX_RETRY: "5"
   GDAL_HTTP_RETRY_DELAY: "3"

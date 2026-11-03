@@ -1,5 +1,12 @@
-# Run-to-completion batch work: fetch WorldClim and convert it to COGs.
-# Phase 3 replaces this single Job with an Argo Workflows DAG.
+# Run-to-completion batch work: WorldClim -> COG -> S3 (SeaweedFS).
+#
+# One pod, three stages. Init containers run one at a time, in order, and each
+# must succeed before the next starts:
+#   1. bucket-init  (AWS CLI, admin creds)   create s3://rasters if missing
+#   2. cog          (GDAL, no S3 creds)      build COGs into a shared emptyDir
+#   3. upload       (AWS CLI, ingest creds)  copy COGs to s3://rasters/worldclim/
+# Each stage only gets the credentials it needs (least privilege).
+# Phase 3 turns this into an Argo Workflows DAG.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -9,15 +16,15 @@ metadata:
     app.kubernetes.io/component: pipeline
     app.kubernetes.io/part-of: geo-k8s
 spec:
-  backoffLimit: 3               # retry up to 3 times (with exponential backoff)
-  activeDeadlineSeconds: 1200   # give up after 20 min no matter what
+  backoffLimit: 3
+  activeDeadlineSeconds: 1200
   template:
     metadata:
       labels:
         app.kubernetes.io/name: ingest-worldclim
         app.kubernetes.io/component: pipeline
     spec:
-      restartPolicy: Never      # a failed pod stays around so you can read its logs
+      restartPolicy: Never
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -25,37 +32,83 @@ spec:
         fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
-      containers:
-        - name: gdal
-          image: ghcr.io/osgeo/gdal:ubuntu-small-3.12.4
-          command: ["/bin/sh", "/scripts/ingest.sh"]
+      initContainers:
+        - name: bucket-init
+          image: amazon/aws-cli:2.34.23
+          command: ["/bin/sh", "/scripts/ingest-s3.sh", "bucket"]
           envFrom:
-            - configMapRef:
-                name: ingest-config
+            - configMapRef: { name: s3-config }
           env:
-            - name: HOME
-              value: /tmp
+            - { name: HOME, value: /tmp }
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: { secretKeyRef: { name: s3-credentials, key: ADMIN_ACCESS_KEY } }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: s3-credentials, key: ADMIN_SECRET_KEY } }
           resources:
-            requests:
-              cpu: 250m
-              memory: 512Mi
-            limits:
-              memory: 1Gi       # GDAL is memory-hungry. Try lowering this to see an OOMKill.
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           volumeMounts:
-            - name: data
-              mountPath: /data
-            - name: scripts
-              mountPath: /scripts
-              readOnly: true
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+
+        - name: cog
+          image: ghcr.io/osgeo/gdal:ubuntu-small-3.12.4
+          command: ["/bin/sh", "/scripts/ingest-cog.sh"]
+          envFrom:
+            - configMapRef: { name: ingest-config }
+          env:
+            - { name: HOME, value: /tmp }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 1Gi }       # GDAL is memory-hungry. Try lowering this to see an OOMKill.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: work, mountPath: /work }
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+
+      containers:
+        - name: upload
+          image: amazon/aws-cli:2.34.23
+          command: ["/bin/sh", "/scripts/ingest-s3.sh", "upload"]
+          envFrom:
+            - configMapRef: { name: s3-config }
+            - configMapRef: { name: ingest-config }
+          env:
+            - { name: HOME, value: /tmp }
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: { secretKeyRef: { name: s3-credentials, key: INGEST_ACCESS_KEY } }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: s3-credentials, key: INGEST_SECRET_KEY } }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: work, mountPath: /work, readOnly: true }
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: raster-data
+        - name: work                # scratch space; deleted with the pod
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir: {}
         - name: scripts
           configMap:
-            name: ingest-script
+            name: ingest-scripts
             defaultMode: 0555

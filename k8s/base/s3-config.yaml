@@ -1,0 +1,22 @@
+# Non-secret S3 client settings, shared by every workload that talks to SeaweedFS.
+# GDAL (TiTiler, ingest) and the AWS CLI each read their own variable names.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: s3-config
+  labels:
+    app.kubernetes.io/part-of: geo-k8s
+data:
+  S3_BUCKET: "rasters"
+  # --- GDAL /vsis3/ ---
+  AWS_S3_ENDPOINT: "seaweedfs.geo-k8s.svc.cluster.local:8333"
+  AWS_HTTPS: "NO"                 # plain HTTP inside the cluster
+  AWS_VIRTUAL_HOSTING: "FALSE"    # path-style URLs: http://host/bucket/key
+  AWS_REGION: "us-east-1"         # required by SigV4; SeaweedFS ignores the value
+  # --- AWS CLI v2 ---
+  AWS_ENDPOINT_URL: "http://seaweedfs.geo-k8s.svc.cluster.local:8333"
+  AWS_DEFAULT_REGION: "us-east-1"
+  # Newer AWS SDKs add CRC checksums to every upload by default; many
+  # S3-compatible servers don't support them yet. Only send them when required.
+  AWS_REQUEST_CHECKSUM_CALCULATION: "when_required"
+  AWS_RESPONSE_CHECKSUM_VALIDATION: "when_required"

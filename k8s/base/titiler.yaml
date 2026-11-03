@@ -12,6 +12,9 @@ data:
   CPL_VSIL_CURL_ALLOWED_EXTENSIONS: ".tif,.TIF,.tiff"
   VSI_CACHE: "TRUE"
   VSI_CACHE_SIZE: "50000000"
+  # Fewer, larger HTTP range requests when reading COGs from S3
+  GDAL_HTTP_MERGE_CONSECUTIVE_RANGES: "YES"
+  GDAL_HTTP_MULTIPLEX: "YES"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -45,31 +48,20 @@ spec:
         fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
-      # Init containers run to completion before the app starts.
-      # Don't serve traffic until the ingest Job has produced data.
-      initContainers:
-        - name: wait-for-data
-          image: geo-k8s/titiler:dev
-          imagePullPolicy: IfNotPresent
-          command:
-            - /bin/sh
-            - -c
-            - |
-              until [ -f /data/worldclim/bio1.tif ]; do
-                echo "waiting for /data/worldclim/bio1.tif ..."; sleep 5
-              done
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-          resources:
-            requests: { cpu: 10m, memory: 16Mi }
-            limits: { memory: 64Mi }
-          volumeMounts:
-            - name: data
-              mountPath: /data
-              readOnly: true
+      # Spread replicas across worker nodes: losing one node keeps the service up.
+      # Possible now that TiTiler is stateless (data lives in S3, not on a node-local PVC).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          # Ignore the tainted control-plane node when computing skew; otherwise
+          # it counts as an empty domain and a rollout's surge pod stays Pending.
+          nodeTaintsPolicy: Honor
+          # Balance each ReplicaSet (revision) separately during rolling updates
+          matchLabelKeys: ["pod-template-hash"]
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: titiler
       containers:
         - name: titiler
           image: geo-k8s/titiler:dev   # built locally, loaded with `kind load`
@@ -80,6 +72,14 @@ spec:
           envFrom:
             - configMapRef:
                 name: titiler-config
+            - configMapRef:
+                name: s3-config
+          env:
+            # Read-only S3 identity: TiTiler can never modify the rasters
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: { secretKeyRef: { name: s3-credentials, key: TILER_ACCESS_KEY } }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: s3-credentials, key: TILER_SECRET_KEY } }
           # startupProbe: allow a slow first boot before liveness kicks in
           startupProbe:
             httpGet: { path: /healthz, port: http }
@@ -107,15 +107,9 @@ spec:
             capabilities:
               drop: ["ALL"]
           volumeMounts:
-            - name: data
-              mountPath: /data
-              readOnly: true
             - name: tmp            # GDAL/Python need a writable /tmp
               mountPath: /tmp
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: raster-data
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi

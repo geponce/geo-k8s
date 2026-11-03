@@ -12,16 +12,28 @@ labels:
 
 resources:
   - namespace.yaml
-  - pvc.yaml
+  - s3-config.yaml
+  - seaweedfs.yaml
   - ingest-config.yaml
   - ingest-job.yaml
   - titiler.yaml
 
-# Turn a plain shell script into a ConfigMap the Job mounts as a file.
+# Turn plain shell scripts into a ConfigMap the Job mounts as files.
 configMapGenerator:
-  - name: ingest-script
+  - name: ingest-scripts
     files:
-      - ingest.sh=ingest-script.sh
+      - ingest-cog.sh
+      - ingest-s3.sh
+
+# Secrets are generated from local, git-ignored files (scripts/gen-secrets.sh,
+# run automatically by `make deploy`). Nothing secret is ever committed.
+secretGenerator:
+  - name: s3-credentials
+    envs:
+      - secrets/s3-credentials.env
+  - name: seaweedfs-s3-config
+    files:
+      - s3.json=secrets/s3.json
 
 generatorOptions:
   # Job pod templates are immutable. A hash suffix would change the Job spec

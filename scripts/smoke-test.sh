@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # End-to-end check through the real path: localhost -> kind port map ->
-# Traefik -> Service -> TiTiler pod -> COG on the PersistentVolume.
+# Traefik -> Service -> TiTiler pod -> COG in S3 (SeaweedFS).
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://titiler.localtest.me:8080}"
-COG="${COG:-/data/worldclim/bio1.tif}"
+COG="${COG:-s3://rasters/worldclim/bio1.tif}"
 fail=0
 
 check() { # name, url, expected content-type prefix

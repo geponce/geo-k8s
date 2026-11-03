@@ -5,3 +5,4 @@ rendered.yaml
 .venv/
 __pycache__/
 kubeconfig*
+k8s/base/secrets/

@@ -1,6 +1,6 @@
 # ADR-0003: Phase 1 storage is a ReadWriteOnce PVC
 
-**Status:** accepted for Phase 1. Superseded in Phase 2.
+**Status:** superseded by [ADR-0004](0004-object-storage.md) (Phase 2a).
 
 ## Context
 

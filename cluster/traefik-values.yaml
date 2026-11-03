@@ -12,7 +12,8 @@ tolerations:
     effect: NoSchedule
 
 service:
-  type: NodePort
+  spec:
+    type: NodePort   # current chart reads service.spec.type
 
 ports:
   web:

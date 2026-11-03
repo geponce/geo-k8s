@@ -7,7 +7,7 @@ IMG          ?= geo-k8s/titiler:dev
 KIND_CONFIG  ?= cluster/kind.yaml
 # Pin the chart for reproducible installs, e.g. TRAEFIK_CHART_VERSION=39.0.0
 # (find versions with: helm search repo traefik/traefik --versions | head)
-TRAEFIK_CHART_VERSION ?=
+TRAEFIK_CHART_VERSION ?= 42.3.0
 BASE_URL     ?= http://titiler.localtest.me:8080
 COG          ?= /data/worldclim/bio1.tif
 

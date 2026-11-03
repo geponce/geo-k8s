@@ -18,13 +18,13 @@ WORKDIR /app
 # hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libexpat1 \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin titiler
 
 # rasterio wheels bundle GDAL, so no system GDAL packages are needed.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin titiler
 USER 10001
 
 EXPOSE 8000

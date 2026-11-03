@@ -2,7 +2,7 @@
 
 **A cloud-native geospatial platform on Kubernetes:** climate rasters in, map tiles out.
 
-[![ci](https://github.com/YOUR_GITHUB_USER/geo-k8s/actions/workflows/ci.yaml/badge.svg)](https://github.com/YOUR_GITHUB_USER/geo-k8s/actions/workflows/ci.yaml)
+[![ci](https://github.com/geponce/geo-k8s/actions/workflows/ci.yaml/badge.svg)](https://github.com/geponce/geo-k8s/actions/workflows/ci.yaml)
 
 geo-k8s runs a small but realistic geospatial stack on Kubernetes. A batch pipeline pulls
 [WorldClim](https://www.worldclim.org/) bioclimatic layers, converts them to
@@ -29,7 +29,7 @@ flowchart LR
 
 ```bash
 brew install kind kubectl helm k9s     # plus a Docker runtime: OrbStack, Colima or Docker Desktop
-git clone https://github.com/YOUR_GITHUB_USER/geo-k8s && cd geo-k8s
+git clone https://github.com/geponce/geo-k8s && cd geo-k8s
 make up        # cluster → ingress → image → deploy → wait   (~5 min the first time)
 make test      # end-to-end smoke test through the ingress
 ```

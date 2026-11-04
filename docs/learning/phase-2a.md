@@ -80,6 +80,12 @@ make reingest                                         # bucket-init now says "ex
 In k9s, watch the pod's STATUS go `Init:0/2` → `Init:1/2` → `PodInitializing` →
 `Running` → `Completed`.
 
+**Lesson: Kubernetes has no `depends_on`.** `kubectl apply` creates everything at once,
+so the ingest Job can start before SeaweedFS is ready. The first version of this project
+failed twice on every fresh cluster (`Init:Error` ×2, then `Completed` on the Job's third
+retry). The fix is the Kubernetes way: each component **waits for and retries** its
+dependencies (`bucket-init` polls the S3 endpoint) instead of assuming a startup order.
+
 ## 5. Spreading across nodes
 
 ```bash

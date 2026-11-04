@@ -7,6 +7,18 @@ set -eu
 
 case "${1:-}" in
   bucket)
+    # Wait for the S3 endpoint: on a fresh cluster the Job can start before
+    # SeaweedFS is ready. Without this, the pod fails and the Job burns retries.
+    tries=0
+    until aws s3api list-buckets >/dev/null 2>&1; do
+      tries=$((tries + 1))
+      if [ "$tries" -ge "${S3_WAIT_TRIES:-60}" ]; then
+        echo "[fail] S3 endpoint $AWS_ENDPOINT_URL not reachable after $tries tries" >&2
+        exit 1
+      fi
+      echo "[wait] S3 endpoint not ready yet ($tries) ..."
+      sleep "${S3_WAIT_SECONDS:-5}"
+    done
     if aws s3api head-bucket --bucket "$S3_BUCKET" >/dev/null 2>&1; then
       echo "[ok  ] bucket s3://$S3_BUCKET exists"
     else
